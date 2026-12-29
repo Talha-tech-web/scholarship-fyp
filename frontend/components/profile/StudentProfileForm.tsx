@@ -17,6 +17,7 @@ import {
   TextInput,
 } from "@/components/ui/Input";
 import { SectionCard } from "@/components/ui/SectionCard";
+import { profileService } from "@/services";
 import type { ProfileInput } from "@/types";
 
 import {
@@ -58,6 +59,8 @@ export function StudentProfileForm() {
   const [submittedProfile, setSubmittedProfile] = useState<ProfileInput | null>(
     null
   );
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
 
   const errorCount = Object.keys(errors).length;
 
@@ -98,7 +101,7 @@ export function StudentProfileForm() {
     };
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
 
     const validationErrors = validateProfileForm(values);
@@ -109,13 +112,31 @@ export function StudentProfileForm() {
     }
 
     setErrors({});
-    setSubmittedProfile(buildProfileInput(values));
+    setApiError(null);
+    const payload = buildProfileInput(values);
+    setIsSubmitting(true);
+    try {
+      const saved = await profileService.saveProfile(payload);
+      setSubmittedProfile({
+        ...payload,
+        student_id: saved.student_id ?? payload.student_id,
+      });
+    } catch (err) {
+      setApiError(
+        err instanceof Error
+          ? err.message
+          : "Unable to save profile to the backend API."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   function handleReset(): void {
     setValues(INITIAL_PROFILE_FORM_VALUES);
     setErrors({});
     setSubmittedProfile(null);
+    setApiError(null);
   }
 
   const emptyOptionalFields = submittedProfile
@@ -507,11 +528,16 @@ export function StudentProfileForm() {
               to identify accurately.
             </p>
             <div className="flex items-center gap-2.5">
+              {apiError && (
+                <span className="text-xs font-medium text-red-600">
+                  {apiError}
+                </span>
+              )}
               <Button type="button" variant="secondary" onClick={handleReset}>
                 Reset
               </Button>
-              <Button type="submit" variant="primary">
-                <span>Prepare Profile</span>
+              <Button type="submit" variant="primary" disabled={isSubmitting}>
+                <span>{isSubmitting ? "Saving..." : "Prepare Profile"}</span>
                 <ArrowRightIcon className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
               </Button>
             </div>

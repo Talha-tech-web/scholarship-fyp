@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
+import { AgentAssistantWidget } from "@/components/agent/AgentAssistantWidget";
 import { PageTransition } from "@/components/ui/AnimatedContainer";
 import { Badge } from "@/components/ui/Badge";
 import { ButtonLink } from "@/components/ui/Button";
@@ -12,6 +13,7 @@ import {
   CloseIcon,
   MenuIcon,
 } from "@/components/ui/Icons";
+import { agentService, type AgentStatusResponse } from "@/services";
 
 import {
   APP_NAVIGATION_ITEMS,
@@ -51,6 +53,26 @@ interface AppShellProps {
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [agentStatus, setAgentStatus] = useState<AgentStatusResponse | null>(
+    null
+  );
+  const [agentStatusChecked, setAgentStatusChecked] = useState(false);
+
+  const refreshAgentStatus = useCallback(async () => {
+    try {
+      const next = await agentService.getStatus();
+      setAgentStatus(next);
+    } catch {
+      setAgentStatus(null);
+    } finally {
+      setAgentStatusChecked(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (pathname === "/") return;
+    void refreshAgentStatus();
+  }, [pathname, refreshAgentStatus]);
 
   const currentNav =
     APP_NAVIGATION_ITEMS.find((item) => isNavItemActive(item.href, pathname)) ??
@@ -93,23 +115,44 @@ export function AppShell({ children }: AppShellProps) {
             <SidebarNav items={APP_NAVIGATION_ITEMS} />
           </div>
 
-          {/* Subtle Workspace Identity & Status Card */}
+          {/* Live Workspace Agent Connection Status Card */}
           <div className="mt-5 rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-medium text-ivory-100">
                 Pilot Workspace
               </span>
-              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-jade-400">
+              <span
+                className={`inline-flex items-center gap-1.5 font-mono text-[10px] ${
+                  !agentStatusChecked
+                    ? "text-champagne-300"
+                    : agentStatus?.online
+                      ? "text-jade-400"
+                      : "text-red-400"
+                }`}
+              >
                 <span
-                  className="h-1.5 w-1.5 rounded-full bg-jade-400 animate-pulse-soft"
+                  className={`h-1.5 w-1.5 rounded-full animate-pulse-soft ${
+                    !agentStatusChecked
+                      ? "bg-champagne-300"
+                      : agentStatus?.online
+                        ? "bg-jade-400"
+                        : "bg-red-400"
+                  }`}
                   aria-hidden="true"
                 />
-                Local Mode
+                {!agentStatusChecked
+                  ? "Connecting..."
+                  : agentStatus?.online
+                    ? "Agents Online"
+                    : "Backend Offline"}
               </span>
             </div>
             <p className="mt-1.5 text-[11px] leading-relaxed text-ivory-200/50">
-              Source-grounded scholarship matching and agent orchestration will
-              connect in upcoming backend phases.
+              {!agentStatusChecked
+                ? "Checking FastAPI backend and source-grounded agent status..."
+                : agentStatus?.online
+                  ? agentStatus.message
+                  : "Start the FastAPI backend to connect source-grounded scholarship matching and AI agents."}
             </p>
           </div>
         </div>
@@ -253,6 +296,12 @@ export function AppShell({ children }: AppShellProps) {
           })}
         </div>
       </nav>
+      {/* Floating AI Assistant Widget across all workspace pages */}
+      <AgentAssistantWidget
+        status={agentStatus}
+        statusChecked={agentStatusChecked}
+        onRefreshStatus={() => void refreshAgentStatus()}
+      />
     </div>
   );
 }
